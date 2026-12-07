@@ -129,8 +129,17 @@ public class BinaryProvider implements IResourceProvider {
         // Write the redirect directly so HAPI never gets to reset the status.
         // HAPI injects HttpServletResponse into @Read methods via its parameter
         // resolver — returning null signals "response already written".
+        // We call flushBuffer() to commit the response before returning null;
+        // without it, HAPI intercepts the null return value and replaces our
+        // 307 with a 404 OperationOutcome (confirmed with HAPI 7.x — the Location
+        // header survives, but the status code is overwritten).
         response.setStatus(HttpServletResponse.SC_TEMPORARY_REDIRECT);
         response.setHeader("Location", contentUrl);
+        try {
+            response.flushBuffer();
+        } catch (java.io.IOException e) {
+            log.debug("flushBuffer after 307 redirect: {}", e.getMessage());
+        }
         auditService.recordRetrieve(pointer.phn(), binaryId, true);
 
         return null;
